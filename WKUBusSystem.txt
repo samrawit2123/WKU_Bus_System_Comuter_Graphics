@@ -1,0 +1,2530 @@
+#define _CRT_SECURE_NO_WARNINGS
+#include <windows.h>
+#include <GL/glut.h>
+#include <GL/glu.h>
+#include <math.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+void drawTree(float x, float z);
+void drawPalmTree(float x, float z);
+void drawUmbrellaTree(float x, float z);
+void drawLampPost(float x, float z, bool flip);
+void drawGuardHouse(float xPos, float zPos);
+void drawBench(float xPos, float zPos, float rotY);
+void drawSittingPedestrian(float x, float y, float z, float rotY);
+void drawChair(float xPos, float zPos, float rotY);
+void drawRoundPillar(float x, float y, float radius, float height);
+void drawCurvedHeader(float startX, float endX);
+void drawGatePanel(float pivotX, float sign, float angle, float panelWidth);
+void drawSidewalkZ(float startZ, float endZ, float xCenter, float halfWidth);
+void drawSidewalkX(float startX, float endX, float zCenter, float halfWidth);
+void drawCurbstonesZ(float startZ, float endZ, float xPos);
+void drawCurbstonesX(float startX, float endX, float zPos);
+float getPathX(float z);
+
+void drawPedestrian(float x, float z, float angle, float legAngle, float armAngle,
+    float shirtR, float shirtG, float shirtB,
+    float pantR, float pantG, float pantB,
+    float skinR, float skinG, float skinB,
+    bool isWoman, bool hasHijab);
+
+
+#define MAX_WALKERS 40
+#define MAX_BUS_CROWD 30
+#define MAX_EXIT_WALKERS 12
+
+struct Walker {
+
+    float x, z;
+    float angle;
+    float legAngle, legDir;
+    float armAngle;
+    float speed;
+    float shirtR, shirtG, shirtB;
+    float pantR, pantG, pantB;
+    float skinR, skinG, skinB;
+    bool isWoman, hasHijab;
+    float startZ;
+    bool  arrived;
+    float laneX;
+    int   boardPhase;
+    float boardTimer;
+    bool  isExitPerson;
+    int   exitPhase;
+
+};
+
+struct BusPerson {
+
+    float x, z;
+    float angle;
+    float legAngle, legDir;
+    float armAngle;
+    float speed;
+    float shirtR, shirtG, shirtB;
+    float pantR, pantG, pantB;
+    float skinR, skinG, skinB;
+    bool isWoman, hasHijab;
+    float targetX, targetZ;
+    float waitTimer;
+
+};
+
+struct ExitWalker {
+
+    float x, z;
+    float angle;
+    float legAngle, legDir, armAngle;
+    float speed;
+    float shirtR, shirtG, shirtB;
+    float pantR, pantG, pantB;
+    float skinR, skinG, skinB;
+    bool isWoman, hasHijab;
+    int phase;
+    float startX, startZ;
+    float waitTimer;
+
+};
+
+Walker walkers[MAX_WALKERS];
+BusPerson busCrowd[MAX_BUS_CROWD];
+ExitWalker exitWalkers[MAX_EXIT_WALKERS];
+
+float skyBrightness = 0.7f;
+float manWalkX = -17.0f;
+float manWalkZ = -242.0f;
+float manWalkAngle = 180.0f;
+float manLegAngle = 0.0f;
+float manLegDir = 1.0f;
+float manArmAngle = 0.0f;
+int   manWalkPhase = 0;
+bool  manInBus = false;
+float manWalkSpeed = 0.4f;
+
+const float BUS2_START_X = 8.0f;
+const float BUS2_START_Z = 95.0f;
+const float BUS2_TURN_RAD = 30.0f;
+
+int   bus2DepartPhase = 0;
+float bus2PosX = BUS2_START_X;
+float bus2PosZ = BUS2_START_Z;
+float bus2RotY = 0.0f;
+float bus2TurnAngle = 0.0f;
+float bus2ArcCenterX = 0.0f;
+float bus2ArcCenterZ = 0.0f;
+bool  bus2ReadyToLeave = false;
+
+bool  allBoardedBus1 = false;
+bool  allBoardedBus2 = false;
+bool  bus1Departed = false;
+bool  allExitedBus2 = false;
+bool bus1DoorOpen = false;
+
+bool  busMidGateOpen = false;
+float busMidGateAngle = 0.0f;
+
+float bus1PosX = -7.0f;
+float bus1PosZ = 95.0f;
+float bus1RotY = 0.0f;
+float bus1TurnAngle = 0.0f;
+float bus1ArcCenterX = 0.0f;
+float bus1ArcCenterZ = 0.0f;
+int   bus1DepartPhase = 0;
+const float BUS1_TURN_RAD = 30.0f;
+
+float camAngleX = 15.0f;
+float camAngleY = 0.0f;
+float camDist = 220.0f;
+
+float walkCycle = 0.0f;
+int   phase = 0;
+float manX = -115.0f;
+float manZ = -160.0f;
+float busX = -220.0f;
+int   manVisible = 1;
+int   phaseTimer = 0;
+
+float gateAngle = 0.0f;
+bool  gateOpening = false;
+float sideGateAngle = 0.0f;
+bool  sideGateOpening = false;
+
+float camFollowDist = 30.0f;
+float camFollowHeight = 20.0f;
+
+
+const float ROAD_HALF = 16.0f;
+const float SW_WIDTH = 8.0f;
+
+float sunAngle = 0.0f;
+float sunSpeed = 0.02f;
+float sunRadius = 400.0f;
+
+
+int cameraMode = 0;
+
+int  followWalkerIdx = 0;  
+float demoRotAngle = 0.0f;
+float demoRotSpeed = 0.3f;
+float demoPitch = 25.0f;
+float demoDist = 180.0f;
+
+int screenshotCounter = 0;
+
+bool showHUD = true;
+bool showSplash = true;
+
+float getPathX(float z) { return 0.0f; }
+
+float frand(int seed, float lo, float hi) {
+
+    int v = (seed * 1103515245 + 12345) & 0x7fffffff;
+    float t = (float)(v % 10000) / 10000.0f;
+    return lo + t * (hi - lo);
+
+}
+
+void setMaterial(float r, float g, float b) {
+
+    float diff[] = { r, g, b, 1.0f };
+    float amb[] = { r * 0.4f, g * 0.4f, b * 0.4f, 1.0f };
+    glMaterialfv(GL_FRONT_AND_BACK, GL_DIFFUSE, diff);
+    glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT, amb);
+    glColor3f(r, g, b);
+
+}
+
+void drawCube(float cx, float cy, float cz, float hx, float hy, float hz) {
+
+    glPushMatrix();
+    glTranslatef(cx, cy, cz);
+    glScalef(hx * 2.0f, hy * 2.0f, hz * 2.0f);
+    glutSolidCube(1.0f);
+    glPopMatrix();
+
+}
+
+void drawCylinder(float baseRad, float topRad, float height, int slices) {
+
+    GLUquadric* q = gluNewQuadric();
+    gluQuadricDrawStyle(q, GLU_FILL);
+    gluQuadricNormals(q, GLU_SMOOTH);
+    gluCylinder(q, baseRad, topRad, height, slices, 1);
+    gluDeleteQuadric(q);
+
+}
+
+void drawSphere(float radius, int slices, int stacks) {
+    glutSolidSphere(radius, slices, stacks);
+}
+
+void drawText3D(float x, float y, float z, const char* text) {
+
+    glRasterPos3f(x, y, z);
+    while (*text) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_12, *text++);
+}
+
+void drawText2D(float x, float y, const char* text, float r, float g, float b) {
+
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0, 1024, 0, 640);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glColor3f(r, g, b);
+    glRasterPos2f(x, y);
+    while (*text) glutBitmapCharacter(GLUT_BITMAP_HELVETICA_18, *text++);
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}
+
+void drawHUD() {
+
+    if (!showHUD) return;
+
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0, 1024, 0, 640);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.0f, 0.0f, 0.1f, 0.65f);
+    glBegin(GL_QUADS);
+    glVertex2f(8, 480); 
+    glVertex2f(340, 480);
+    glVertex2f(340, 638);
+    glVertex2f(8, 638);
+    glEnd();
+    glDisable(GL_BLEND);
+
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+
+    const char* modeStr = "FREE ORBIT";
+    if (cameraMode == 1) modeStr = "FOLLOW: PEDESTRIAN";
+    else if (cameraMode == 2) modeStr = "FOLLOW: BUS 1";
+    else if (cameraMode == 3) modeStr = "FOLLOW: BUS 2";
+    else if (cameraMode == 4) modeStr = "DEMO / CINEMATIC";
+
+    drawText2D(18, 615, "=== WKU SCENE CONTROLS ===", 1.0f, 0.85f, 0.2f);
+    drawText2D(18, 593, "[A/D] Rotate  [W/S] Tilt  [+/-] Zoom", 0.8f, 0.8f, 0.8f);
+    drawText2D(18, 572, "[O] Free  [F] Follow Person  [4] Demo", 0.8f, 0.8f, 0.8f);
+    drawText2D(18, 551, "[1] Bus-1  [2] Bus-2  [N] Next Person", 0.8f, 0.8f, 0.8f);
+    drawText2D(18, 530, "[G] Gate  [P] Screenshot  [H] HUD off", 0.8f, 0.8f, 0.8f);
+
+    char camBuf[64];
+    sprintf(camBuf, "CAM: %s", modeStr);
+    drawText2D(18, 502, camBuf, 0.3f, 1.0f, 0.5f);
+
+    char scBuf[64];
+    sprintf(scBuf, "Screenshots: %d", screenshotCounter);
+    drawText2D(800, 20, scBuf, 0.9f, 0.9f, 0.5f);
+}
+
+void takeScreenshot() {
+    int w = 1024, h = 640;
+    unsigned char* pixels = new unsigned char[w * h * 3];
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+
+    char fname[64];
+    sprintf(fname, "wku_screenshot_%03d.ppm", ++screenshotCounter);
+    FILE* f = fopen(fname, "wb");
+    if (f) {
+        fprintf(f, "P6\n%d %d\n255\n", w, h);
+    
+        for (int row = h - 1; row >= 0; row--)
+            fwrite(pixels + row * w * 3, 3, w, f);
+        fclose(f);
+    }
+    delete[] pixels;
+
+}
+
+void drawPedestrian(float x, float z, float angle, float legAngle, float armAngle,
+    float shirtR, float shirtG, float shirtB,
+    float pantR, float pantG, float pantB,
+    float skinR, float skinG, float skinB,
+    bool isWoman, bool hasHijab)
+{
+
+    glPushMatrix();
+    glTranslatef(x, 0.0f, z);
+    glRotatef(angle, 0, 1, 0);
+
+    float torsoW = isWoman ? 0.95f : 0.80f;
+
+    setMaterial(shirtR, shirtG, shirtB);
+    drawCube(0, 5.8f, 0, torsoW, 1.6f, 0.50f);
+
+    // NECK 
+    setMaterial(skinR, skinG, skinB);
+    drawCube(0, 7.6f, 0, 0.28f, 0.30f, 0.28f);
+
+    //  HEAD 
+    glPushMatrix();
+    glTranslatef(0, 8.4f, 0);
+    drawSphere(0.85f, 10, 10);
+    glPopMatrix();
+
+    // HIJAB
+    if (hasHijab) {
+        setMaterial(0.12f, 0.08f, 0.18f);
+        glPushMatrix();
+        glTranslatef(0, 8.6f, 0);
+        drawSphere(1.05f, 10, 10);
+        glPopMatrix();
+        drawCube(0, 7.3f, 0, 0.75f, 0.60f, 0.60f);
+    }
+
+    // PELVIS
+    setMaterial(pantR, pantG, pantB);
+    drawCube(0, 4.05f, 0, torsoW * 0.85f, 0.35f, 0.50f);
+
+    float upperLegLen = 1.55f;
+    float lowerLegLen = 1.45f;
+    float footLen = 0.55f;
+
+    for (int side = 0; side < 2; side++) {
+        float sign = (side == 0) ? -1.0f : 1.0f;   
+        float hipSw = (side == 0) ? legAngle : -legAngle;
+        
+        float kneeBend = (hipSw < 0) ? (-hipSw * 0.55f) : (hipSw * 0.12f);
+        if (kneeBend < 0) kneeBend = 0;
+        float hipX = sign * 0.38f;
+
+        glPushMatrix();
+        glTranslatef(hipX, 3.7f, 0);
+        glRotatef(hipSw, 1, 0, 0);          
+
+        // upper leg 
+        setMaterial(pantR, pantG, pantB);
+        drawCube(0, -(upperLegLen * 0.5f), 0, 0.28f, upperLegLen * 0.5f, 0.28f);
+
+        // knee joint
+        glTranslatef(0, -upperLegLen, 0);
+        glRotatef(kneeBend, 1, 0, 0);    
+
+        // lower leg 
+        setMaterial(pantR * 0.85f, pantG * 0.85f, pantB * 0.85f);
+        drawCube(0, -(lowerLegLen * 0.5f), 0, 0.24f, lowerLegLen * 0.5f, 0.24f);
+
+        // foot
+        glTranslatef(0, -lowerLegLen, 0);
+        setMaterial(0.08f, 0.06f, 0.04f);
+        drawCube(footLen * 0.30f, -0.15f, 0, footLen * 0.70f, 0.18f, 0.27f);
+        glPopMatrix();
+    }
+
+    // skirt for women
+    if (isWoman) {
+        setMaterial(pantR, pantG, pantB);
+        drawCube(0, 2.8f, 0, 0.88f, 1.10f, 0.58f);
+    }
+
+    float upperArmLen = 1.10f;
+    float foreArmLen = 0.95f;
+
+    for (int side = 0; side < 2; side++) {
+        float sign = (side == 0) ? -1.0f : 1.0f;
+        float shoulSw = (side == 0) ? -armAngle : armAngle;  
+        float elbowBend = fabsf(shoulSw) * 0.40f + 8.0f;    
+        float shoulderX = sign * (torsoW + 0.18f);
+
+        glPushMatrix();
+        glTranslatef(shoulderX, 7.0f, 0);
+        glRotatef(shoulSw, 1, 0, 0);        
+        glRotatef(sign * 12.0f, 0, 0, 1);  
+
+        // upper arm
+        setMaterial(shirtR, shirtG, shirtB);
+        drawCube(0, -(upperArmLen * 0.5f), 0, 0.22f, upperArmLen * 0.5f, 0.22f);
+
+        // elbow
+        glTranslatef(0, -upperArmLen, 0);
+        glRotatef(elbowBend, 1, 0, 0);     
+
+        // forearm
+        setMaterial(skinR * 0.92f, skinG * 0.85f, skinB * 0.80f);
+        drawCube(0, -(foreArmLen * 0.5f), 0, 0.18f, foreArmLen * 0.5f, 0.18f);
+
+        // hand
+        glTranslatef(0, -foreArmLen, 0);
+        setMaterial(skinR, skinG, skinB);
+        drawSphere(0.22f, 6, 6);
+        glPopMatrix();
+    }
+
+    glPopMatrix();
+}
+
+float shirtColors[8][3] = {
+    {0.8f,0.1f,0.1f},
+    {0.1f,0.5f,0.8f},
+    {0.1f,0.7f,0.2f},
+    {0.8f,0.7f,0.1f},
+    {0.6f,0.1f,0.7f},
+    {0.9f,0.4f,0.1f},
+    {0.2f,0.6f,0.5f},
+    {0.9f,0.9f,0.9f}
+};
+float pantColors[4][3] = {
+    {0.1f,0.1f,0.2f},
+    {0.2f,0.2f,0.4f},
+    {0.1f,0.3f,0.1f},
+    {0.3f,0.2f,0.1f}
+};
+float skinColors[4][3] = {
+    {0.85f,0.65f,0.45f},
+    {0.60f,0.40f,0.25f},
+    {0.50f,0.32f,0.18f},
+    {0.75f,0.55f,0.38f}
+};
+
+
+void initWalkers() {
+
+    float leftX[] = { -19.0f, -21.0f, -23.0f };
+    int idx = 0;
+    for (int i = 0; i < 30 && idx < MAX_WALKERS; i++, idx++) {
+        Walker& w = walkers[idx];
+        w.laneX = leftX[i % 3];
+        w.x = w.laneX;
+        w.startZ = -200.0f + i * 10.0f;
+        w.z = w.startZ;
+        w.angle = 0.0f;
+        w.speed = 0.28f + frand(idx * 7, 0.0f, 0.25f);
+        w.legAngle = 0; w.legDir = 1; w.armAngle = 0;
+        w.arrived = false;
+        w.boardPhase = 0;
+        w.boardTimer = 0.0f;
+        w.isExitPerson = false;
+        w.exitPhase = -1;
+        int sc = (idx * 3 + i) % 8, pc = (idx + 2) % 4, sk = (idx + 1) % 4;
+        w.shirtR = shirtColors[sc][0];
+        w.shirtG = shirtColors[sc][1];
+        w.shirtB = shirtColors[sc][2];
+        w.pantR = pantColors[pc][0]; 
+        w.pantG = pantColors[pc][1]; 
+        w.pantB = pantColors[pc][2];
+        w.skinR = skinColors[sk][0]; 
+        w.skinG = skinColors[sk][1];
+        w.skinB = skinColors[sk][2];
+        w.isWoman = (i % 3 == 0);
+        w.hasHijab = (i % 4 == 0);
+    }
+
+    float rightX[] = { 19.0f, 21.0f, 23.0f };
+    for (int i = 0; i < 10 && idx < MAX_WALKERS; i++, idx++) {
+        Walker& w = walkers[idx];
+        w.laneX = rightX[i % 3];
+        w.x = BUS2_START_X + 3.0f;
+        w.startZ = BUS2_START_Z + 13.5f;
+        w.z = w.startZ;
+        w.angle = 90.0f;
+        w.speed = 0.28f + frand(idx * 11, 0.0f, 0.22f);
+        w.legAngle = 0;
+        w.legDir = 1;
+        w.armAngle = 0;
+        w.arrived = false;
+        w.boardPhase = 0;
+        w.boardTimer = (float)i * 40.0f;
+        w.isExitPerson = true;
+        w.exitPhase = 0;
+        int sc = (idx * 5 + i) % 8, pc = (idx + 3) % 4, sk = idx % 4;
+        w.shirtR = shirtColors[sc][0]; 
+        w.shirtG = shirtColors[sc][1];
+        w.shirtB = shirtColors[sc][2];
+        w.pantR = pantColors[pc][0]; 
+        w.pantG = pantColors[pc][1]; 
+        w.pantB = pantColors[pc][2];
+        w.skinR = skinColors[sk][0];
+        w.skinG = skinColors[sk][1];
+        w.skinB = skinColors[sk][2];
+        w.isWoman = (i % 2 == 0);
+        w.hasHijab = (i % 3 == 0);
+    }
+}
+
+void initBusCrowd() {
+
+    for (int i = 0; i < MAX_BUS_CROWD; i++) {
+        BusPerson& p = busCrowd[i];
+        p.x = frand(i * 13, -70.0f, 70.0f);
+        p.z = frand(i * 17, 90.0f, 200.0f);
+        p.angle = frand(i * 19, 0.0f, 360.0f);
+        p.legAngle = 0; p.legDir = 1; p.armAngle = 0;
+        p.speed = 0.15f + frand(i * 23, 0.0f, 0.2f);
+        p.targetX = frand(i * 29, -70.0f, 70.0f);
+        p.targetZ = frand(i * 31, 90.0f, 200.0f);
+        p.waitTimer = frand(i * 7, 0.0f, 120.0f);
+        int sc = (i * 3) % 8, pc = (i + 1) % 4, sk = i % 4;
+        p.shirtR = shirtColors[sc][0];
+        p.shirtG = shirtColors[sc][1]; 
+        p.shirtB = shirtColors[sc][2];
+        p.pantR = pantColors[pc][0]; 
+        p.pantG = pantColors[pc][1]; 
+        p.pantB = pantColors[pc][2];
+        p.skinR = skinColors[sk][0];
+        p.skinG = skinColors[sk][1];
+        p.skinB = skinColors[sk][2];
+        p.isWoman = (i % 3 == 0);
+        p.hasHijab = (i % 4 == 0);
+    }
+}
+
+void initExitWalkers() {
+
+    float spawnX[] = { -5.0f,  5.0f, -10.0f,  0.0f, -15.0f,  8.0f,
+                       -3.0f, 12.0f,  -8.0f,  3.0f, -12.0f,  6.0f };
+    float spawnZ[] = { -20.0f, -30.0f, -10.0f, -40.0f, -25.0f, -15.0f,
+                       -50.0f, -35.0f,  -5.0f, -45.0f, -60.0f, -55.0f };
+
+    for (int i = 0; i < MAX_EXIT_WALKERS; i++) {
+        ExitWalker& e = exitWalkers[i];
+        e.startX = spawnX[i]; e.startZ = spawnZ[i];
+        e.x = e.startX; e.z = e.startZ;
+        e.angle = 0.0f;
+        e.legAngle = 0; e.legDir = 1; e.armAngle = 0;
+        e.speed = 0.25f + frand(i * 41 + 7, 0.0f, 0.20f);
+        e.phase = 0;
+        e.waitTimer = frand(i * 53, 0.0f, 300.0f);
+        int sc = (i * 7 + 3) % 8, pc = (i + 1) % 4, sk = (i * 3 + 2) % 4;
+        e.shirtR = shirtColors[sc][0];
+        e.shirtG = shirtColors[sc][1];
+        e.shirtB = shirtColors[sc][2];
+        e.pantR = pantColors[pc][0];  
+        e.pantG = pantColors[pc][1];  
+        e.pantB = pantColors[pc][2];
+        e.skinR = skinColors[sk][0]; 
+        e.skinG = skinColors[sk][1]; 
+        e.skinB = skinColors[sk][2];
+        e.isWoman = (i % 3 == 1);
+        e.hasHijab = (i % 5 == 0);
+    }
+}
+
+void updateWalkers() {
+
+    const float QUEUE_Z = 78.0f;
+    const float BUS1_DOOR_X = -10.0f - 7.05f;
+    const float BUS1_DOOR_Z = 90.0f + 13.5f; 
+
+    const float RIGHT_SW_X = 20.0f;
+    const float COMPOUND_END_Z = -200.0f;;
+
+    for (int i = 0; i < MAX_WALKERS; i++) {
+
+        Walker& w = walkers[i];
+        if (w.isExitPerson) {
+            if (w.exitPhase == 3) continue;
+            if (w.exitPhase == 0) {
+                w.legAngle = 0; w.armAngle = 0;
+                if (w.boardTimer > 0) w.boardTimer -= 1.0f;
+                else w.exitPhase = 1;
+                continue;
+            }
+            w.legAngle += w.legDir * 4.0f;
+            w.armAngle += w.legDir * 4.0f;
+            if (w.legAngle > 30.0f) w.legDir = -1.0f;
+            if (w.legAngle < -30.0f) w.legDir = 1.0f;
+            if (w.exitPhase == 1) {
+                w.angle = 90.0f; w.x += w.speed;
+                if (w.x >= RIGHT_SW_X) { w.x = RIGHT_SW_X;
+                w.exitPhase = 2; }
+            }
+            else if (w.exitPhase == 2) {
+                w.angle = 180.0f; w.z -= w.speed;
+                if (w.z <= COMPOUND_END_Z) { w.z = COMPOUND_END_Z; 
+                w.exitPhase = 3;
+                w.legAngle = 0;
+                w.armAngle = 0;
+                }
+            }
+            continue;
+        }
+
+        if (w.boardPhase == 3) continue;
+        if (bus1DepartPhase >= 1) { w.legAngle = 0;
+        w.armAngle = 0;
+        continue;
+        }
+
+        if (w.boardPhase == 0 || w.boardPhase == 2) {
+            w.legAngle += w.legDir * 4.0f;
+            w.armAngle += w.legDir * 4.0f;
+            if (w.legAngle > 30.0f) w.legDir = -1.0f;
+            if (w.legAngle < -30.0f) w.legDir = 1.0f;
+
+        }
+        if (w.boardPhase == 0) {
+
+            w.angle = 0.0f; w.x = w.laneX; w.z += w.speed;
+            if (w.z >= QUEUE_Z) {
+                w.z = QUEUE_Z + (i % 8) * 2.2f;
+                w.legAngle = 0;
+                w.armAngle = 0;
+                w.boardPhase = 1;
+                w.boardTimer = (float)(i % 10) * 25.0f;
+
+            }
+        }
+
+        else if (w.boardPhase == 1) {
+
+            w.legAngle = 0; w.armAngle = 0;
+            float dx = BUS1_DOOR_X - w.x, dz = BUS1_DOOR_Z - w.z;
+            w.angle = atan2f(dx, dz) * 180.0f / 3.14159f;
+            if (w.boardTimer > 0) w.boardTimer -= 1.0f;
+            else w.boardPhase = 2;
+
+        }
+        else if (w.boardPhase == 2) {
+
+            float dx = BUS1_DOOR_X - w.x, dz = BUS1_DOOR_Z - w.z;
+            float dist = sqrtf(dx * dx + dz * dz);
+            w.angle = atan2f(dx, dz) * 180.0f / 3.14159f;
+            if (dist > 1.0f) { w.x += (dx / dist) * w.speed; 
+            w.z += (dz / dist) * w.speed; 
+
+            }
+            else { w.boardPhase = 3; 
+            w.arrived = true;
+            w.legAngle = 0;
+            w.armAngle = 0; 
+
+            }
+        }
+    }
+}
+
+void updateBusCrowd() {
+
+    for (int i = 0; i < MAX_BUS_CROWD; i++) {
+        BusPerson& p = busCrowd[i];
+        if (p.waitTimer > 0) { p.waitTimer--;
+        p.legAngle = 0;
+        p.armAngle = 0;
+        continue;
+        }
+
+        float dx = p.targetX - p.x, dz = p.targetZ - p.z;
+        float dist = sqrtf(dx * dx + dz * dz);
+        if (dist < 1.0f) {
+            p.targetX = frand((int)(p.x * 13 + i * 7), -70.0f, 70.0f);
+            p.targetZ = frand((int)(p.z * 17 + i * 11), 90.0f, 200.0f);
+            p.waitTimer = frand(i * 3 + (int)p.z, 60.0f, 200.0f);
+        }
+
+        else {
+
+            float nx = dx / dist, nz = dz / dist;
+            p.x += nx * p.speed; p.z += nz * p.speed;
+            p.angle = atan2f(nx, nz) * 180.0f / 3.14159f;
+            p.legAngle += p.legDir * 3.5f; p.armAngle += p.legDir * 3.5f;
+            if (p.legAngle > 28.0f) p.legDir = -1.0f;
+            if (p.legAngle < -28.0f) p.legDir = 1.0f;
+        }
+    }
+}
+
+void updateExitWalkers() {
+
+    const float GATE_Z = 36.0f;        
+    const float GATE_SIDE_X = -46.0f; 
+    const float ROAD_EXIT_Z = -260.0f;
+    int nearGate = 0;
+
+    for (int i = 0; i < MAX_EXIT_WALKERS; i++) {
+        if (exitWalkers[i].phase == 0 && exitWalkers[i].z >= GATE_Z - 12.0f) nearGate++;
+        if (exitWalkers[i].phase == 1) nearGate++;
+    }
+
+    if (nearGate > 0) sideGateOpening = true;
+
+    for (int i = 0; i < MAX_EXIT_WALKERS; i++) {
+
+        ExitWalker& e = exitWalkers[i];
+        if (e.waitTimer > 0) { e.waitTimer--; 
+        continue;
+        }
+
+        if (e.phase == 0) {
+            e.angle = 0.0f;
+            e.legAngle += e.legDir * 4.0f; 
+            e.armAngle += e.legDir * 4.0f;
+            if (e.legAngle > 30.0f) e.legDir = -1.0f; 
+            if (e.legAngle < -30.0f) e.legDir = 1.0f;
+            e.z += e.speed; 
+            if (e.z >= GATE_Z + 8.0f) e.phase = 1;
+        }
+
+        else if (e.phase == 1) {
+            e.angle = -90.0f;
+            e.legAngle += e.legDir * 4.0f;
+            e.armAngle += e.legDir * 4.0f;
+            if (e.legAngle > 30.0f) e.legDir = -1.0f;
+            if (e.legAngle < -30.0f) e.legDir = 1.0f;
+            e.x -= e.speed;
+            if (e.x <= GATE_SIDE_X) {
+                e.x = GATE_SIDE_X;
+            e.phase = 2; 
+            }
+        }
+
+        else if (e.phase == 2) {
+            e.angle = 180.0f;
+            e.legAngle += e.legDir * 4.0f;
+            e.armAngle += e.legDir * 4.0f;
+            if (e.legAngle > 30.0f) e.legDir = -1.0f;
+            if (e.legAngle < -30.0f) e.legDir = 1.0f;
+            e.z -= e.speed;
+            if (e.z <= ROAD_EXIT_Z) {
+                e.x = e.startX;
+                e.z = e.startZ;
+                e.angle = 0.0f;
+                e.legAngle = 0;
+                e.armAngle = 0; 
+                e.phase = 0;
+                e.waitTimer = frand((int)(e.z * 7 + i * 13), 120.0f, 400.0f);
+            }
+        }
+    }
+}
+
+void checkBusBoarding() {
+
+    if (allBoardedBus1 || bus1DepartPhase > 0)
+        return;
+    int leftCount = 0, leftBoarded = 0;
+    for (int i = 0; i < MAX_WALKERS; i++) {
+
+        if (walkers[i].laneX < 0) {
+            leftCount++;
+            if (walkers[i].boardPhase == 3) leftBoarded++;
+        }
+    }
+    if (leftCount > 0 && leftBoarded == leftCount) allBoardedBus1 = true;
+}
+
+void checkBus2Departure() {
+
+    if (allExitedBus2 || bus2DepartPhase > 0) 
+        return;
+    int exitCount = 0, doneCount = 0;
+    for (int i = 0; i < MAX_WALKERS; i++) {
+        if (walkers[i].isExitPerson) {
+            exitCount++;
+            if (walkers[i].exitPhase == 3) doneCount++;
+        }
+    }
+
+    if (exitCount > 0 && doneCount == exitCount) { 
+        allExitedBus2 = true; bus2DepartPhase = 1; 
+    }
+}
+
+void checkBus1Door() {
+
+    const float DOOR_X = -9.0f - 7.05f;   
+    const float DOOR_Z = 90.0f + 13.5f;
+    const float OPEN_DIST = 18.0f;      
+
+    if (bus1DepartPhase > 0) {
+        bus1DoorOpen = false;
+        return;
+    }
+
+    bool anyNear = false;
+    for (int i = 0; i < MAX_WALKERS; i++) {
+        Walker& w = walkers[i];
+        if (w.isExitPerson || w.boardPhase == 3) continue;
+
+        float dx = DOOR_X - w.x;
+        float dz = DOOR_Z - w.z;
+        float dist = sqrtf(dx * dx + dz * dz);
+
+        if (dist <= OPEN_DIST) {
+            anyNear = true;
+            break;
+        }
+    }
+    bus1DoorOpen = anyNear;
+}
+
+void drawTree(float x, float z) {
+
+    glPushMatrix();
+    glTranslatef(x, 0.0f, z);
+    setMaterial(0.40f, 0.22f, 0.08f);
+
+    glPushMatrix();
+    glRotatef(-90, 1, 0, 0);
+    drawCylinder(1.0f, 0.7f, 7.0f, 8);
+    glPopMatrix();
+
+    setMaterial(0.45f, 0.85f, 0.25f);
+    glPushMatrix();
+
+    glTranslatef(0, 7, 0);
+    drawSphere(4.0f, 12, 12); 
+    glPopMatrix();
+
+    glPushMatrix();
+    glTranslatef(0, 11, 0); 
+    drawSphere(3.0f, 10, 10);
+    glPopMatrix();
+    glPopMatrix();
+}
+
+void drawPalmTree(float x, float z) {
+
+    glPushMatrix();
+    glTranslatef(x, 0, z);
+    setMaterial(0.4f, 0.2f, 0.1f);
+    drawCube(0, 10, 0, 0.8f, 10, 0.8f);
+    setMaterial(0.0f, 0.6f, 0.1f);
+
+    glPushMatrix();
+    glTranslatef(0, 20, 0);
+    glRotatef(45, 1, 0, 0);
+    glScalef(6, 0.4f, 1);
+    glutSolidCube(1);
+    glPopMatrix();
+
+    glPushMatrix();
+    glTranslatef(0, 20, 0);
+    glRotatef(-45, 1, 0, 0); 
+    glScalef(6, 0.4f, 1);
+    glutSolidCube(1); 
+    glPopMatrix();
+
+    glPushMatrix();
+    glTranslatef(0, 20, 0);
+    glRotatef(45, 0, 0, 1); 
+    glScalef(1, 0.4f, 6);
+    glutSolidCube(1);
+    glPopMatrix();
+
+    glPushMatrix();
+    glTranslatef(0, 20, 0);
+    glRotatef(-45, 0, 0, 1); 
+    glScalef(1, 0.4f, 6);
+    glutSolidCube(1);
+    glPopMatrix();
+    glPopMatrix();
+
+}
+
+void drawUmbrellaTree(float x, float z) {
+
+    glPushMatrix();
+    glTranslatef(x, 0, z);
+    setMaterial(0.35f, 0.18f, 0.05f);
+    drawCube(0, 8, 0, 1, 8, 1);
+    setMaterial(0.0f, 0.5f, 0.1f);
+    glPushMatrix();
+    glTranslatef(0, 16, 0);
+    glScalef(12, 6, 12); 
+    drawSphere(1.0f, 8, 8); 
+    glPopMatrix();
+    glPopMatrix();
+
+}
+
+void drawCurbstonesZ(float startZ, float endZ, float xPos) {
+
+    int count = 0;
+    for (float z = startZ; z < endZ; z += 4.0f) {
+        if (count % 2 == 0)
+            setMaterial(0.15f, 0.15f, 0.15f); 
+        else
+            setMaterial(0.92f, 0.92f, 0.92f);
+        drawCube(xPos, 0.18f, z + 2.0f, 0.45f, 0.18f, 2.0f);
+        count++;
+    }
+}
+
+void drawCurbstonesX(float startX, float endX, float zPos) {
+
+    int count = 0;
+    for (float x = startX; x < endX; x += 4.0f) {
+        if (count % 2 == 0)
+            setMaterial(0.15f, 0.15f, 0.15f); 
+        else
+            setMaterial(0.92f, 0.92f, 0.92f);
+        drawCube(x + 2.0f, 0.18f, zPos, 2.0f, 0.18f, 0.45f); 
+        count++;
+    }
+}
+
+void drawSidewalkZ(float startZ, float endZ, float xCenter, float halfWidth) {
+
+    setMaterial(0.8f, 0.2f, 0.2f);
+    drawCube(xCenter, 0.12f, (startZ + endZ) * 0.5f, halfWidth, 0.12f, (endZ - startZ) * 0.5f);
+    glDisable(GL_LIGHTING);
+    glColor3f(1.0f, 0.30f, 0.20f);
+    glLineWidth(1.0f);
+    glBegin(GL_LINES);
+
+    for (float z = startZ; z <= endZ; z += 5.0f) {
+        glVertex3f(xCenter - halfWidth, 0.25f, z);
+        glVertex3f(xCenter + halfWidth, 0.25f, z); 
+    }
+    for (float x = xCenter - halfWidth; x <= xCenter + halfWidth; x += 5.0f) { 
+        glVertex3f(x, 0.25f, startZ);
+        glVertex3f(x, 0.25f, endZ);
+    }
+    glEnd(); 
+    glEnable(GL_LIGHTING);
+
+}
+
+void drawSidewalkX(float startX, float endX, float zCenter, float halfWidth) {
+
+    setMaterial(0.72f, 0.72f, 0.72f);
+    drawCube((startX + endX) * 0.5f, 0.12f, zCenter, (endX - startX) * 0.5f, 0.12f, halfWidth);
+    glDisable(GL_LIGHTING); 
+    glColor3f(0.50f, 0.50f, 0.50f);
+    glLineWidth(1.0f);
+    glBegin(GL_LINES);
+
+    for (float x = startX; x <= endX; x += 5.0f) { 
+        glVertex3f(x, 0.25f, zCenter - halfWidth); 
+        glVertex3f(x, 0.25f, zCenter + halfWidth);
+    }
+
+    for (float z = zCenter - halfWidth; z <= zCenter + halfWidth; z += 5.0f) {
+        glVertex3f(startX, 0.25f, z); 
+        glVertex3f(endX, 0.25f, z); }
+    glEnd(); 
+    glEnable(GL_LIGHTING);
+
+}
+
+void drawGuardHouse(float xPos, float zPos) {
+    glPushMatrix(); 
+    glTranslatef(xPos, 0, zPos);
+    glScalef(2.0f, 2.0f, 2.0f);
+
+    setMaterial(0.6f, 0.6f, 0.6f);
+    drawCube(0, 5, 0, 4, 5, 4);
+    setMaterial(0.15f, 0.15f, 0.15f);
+    glPushMatrix();
+    glTranslatef(0, 10, 0);
+    glRotatef(-90, 1, 0, 0);
+    GLUquadric* q = gluNewQuadric();
+    gluCylinder(q, 6.4f, 0, 3, 4, 1);
+    gluDeleteQuadric(q);
+    glPopMatrix();
+    setMaterial(0.35f, 0.18f, 0.05f);
+    drawCube(0, 3, 4.1f, 1.2f, 3, 0.1f);
+    glPopMatrix();
+}
+
+void drawBench(float xPos, float zPos, float rotY) {
+
+    glPushMatrix(); 
+    glTranslatef(xPos, 0, zPos);
+    glRotatef(rotY, 0, 1, 0);
+    setMaterial(0.1f, 0.1f, 0.1f);
+    drawCube(-2.4f, 1.2f, -1.2f, 0.3f, 1.2f, 0.3f);
+    drawCube(2.4f, 1.2f, -1.2f, 0.3f, 1.2f, 0.3f);
+    drawCube(-2.4f, 1.2f, 1.2f, 0.3f, 1.2f, 0.3f);
+    drawCube(2.4f, 1.2f, 1.2f, 0.3f, 1.2f, 0.3f);
+    setMaterial(0.35f, 0.15f, 0.05f);
+    drawCube(0, 2.6f, 0.0f, 3.0f, 0.4f, 1.5f); 
+    drawCube(0, 4.0f, -1.4f, 3.0f, 1.2f, 0.3f);
+    glPopMatrix();
+
+}
+
+void drawSittingPedestrian(float x, float y, float z, float rotY) {
+
+    glPushMatrix();
+    glTranslatef(x, y + 2.4f, z);
+    glRotatef(rotY, 0, 1, 0);
+    setMaterial(0.1f, 0.4f, 0.8f); 
+    drawCube(0, 0, 0, 1.6f, 1.2f, 0.5f);
+    setMaterial(0.85f, 0.65f, 0.5f);
+    glPushMatrix();
+    glTranslatef(0, 2.0f, 0); 
+    drawSphere(0.7f, 10, 10);
+    glPopMatrix();
+    setMaterial(0.1f, 0.1f, 0.2f);
+    drawCube(-0.6f, -1.5f, 0.6f, 0.5f, 0.3f, 1.2f);
+    drawCube(0.6f, -1.5f, 0.6f, 0.5f, 0.3f, 1.2f);
+    glPopMatrix();
+
+}
+
+void drawLampPost(float x, float z, bool flip) {
+
+    glPushMatrix(); 
+    glTranslatef(x, 0, z);
+    setMaterial(0.2f, 0.2f, 0.2f);
+    drawCube(0, 16, 0, 0.4f, 16, 0.4f);
+    float armZ = flip ? -4.0f : 4.0f;
+    drawCube(0, 32, armZ / 2.0f, 0.3f, 0.3f, fabsf(armZ) / 2.0f);
+    setMaterial(1.0f, 1.0f, 0.6f);
+    glPushMatrix(); 
+    glTranslatef(0, 31.6f, armZ);
+    drawSphere(0.8f, 8, 8);
+    glPopMatrix();
+    glPopMatrix();
+
+}
+
+void drawChair(float xPos, float zPos, float rotY) {
+
+    glPushMatrix(); glTranslatef(xPos, 0, zPos); glRotatef(rotY, 0, 1, 0);
+    setMaterial(0.1f, 0.1f, 0.1f);
+    drawCube(-2.2f, 1.2f, -0.8f, 0.2f, 1.2f, 0.2f); 
+    drawCube(2.2f, 1.2f, -0.8f, 0.2f, 1.2f, 0.2f);
+    drawCube(-2.2f, 1.2f, 0.8f, 0.2f, 1.2f, 0.2f); 
+    drawCube(2.2f, 1.2f, 0.8f, 0.2f, 1.2f, 0.2f);
+    setMaterial(0.35f, 0.15f, 0.05f);
+    drawCube(0, 2.4f, 0.0f, 2.5f, 0.2f, 1.0f);
+    drawCube(0, 4.0f, -0.9f, 2.5f, 1.5f, 0.2f);
+    glPopMatrix();
+
+}
+
+void drawSkyAndGrass() {
+
+    setMaterial(0.30f, 0.62f, 0.22f);
+    drawCube(0, -0.5f, 0, 600, 0.5f, 600);
+
+}
+
+void drawRoundPillar(float x, float y, float radius, float height) {
+
+    glPushMatrix(); 
+    glTranslatef(x, y, 0);
+    setMaterial(0.7f, 0.7f, 0.7f);
+    glRotatef(-90, 1, 0, 0);
+    drawCylinder(radius, radius, height, 16);
+    glPopMatrix();
+
+}
+
+void drawCurvedHeader(float startX, float endX) {
+
+    glDisable(GL_LIGHTING); 
+    glColor3f(0.8f, 0.8f, 0.8f);
+    glBegin(GL_QUADS);
+    glVertex3f(startX, 30, -1);
+    glVertex3f(endX, 30, -1);
+    glVertex3f(endX, 32, -1); 
+    glVertex3f(startX, 32, -1);
+    glVertex3f(startX, 22, 1);
+    glVertex3f(endX, 22, 1); 
+    glVertex3f(endX, 24, 1);
+    glVertex3f(startX, 24, 1);
+    glEnd();
+    glEnable(GL_LIGHTING);
+
+}
+
+void drawGatePanel(float pivotX, float sign, float angle, float panelWidth) {
+
+    glPushMatrix();
+    glTranslatef(pivotX, 0, 0);
+    glRotatef(sign * angle, 0, 1, 0);
+    glDisable(GL_LIGHTING); 
+    glColor3f(1, 1, 1);
+    glLineWidth(5.0f);
+
+    for (float x = 0; x <= panelWidth; x += 1.2f) { 
+        glBegin(GL_LINES);
+        glVertex3f(x, 0, 0);
+        glVertex3f(x, 12, 0);
+        glEnd();
+    }
+
+    for (float y = 0; y <= 11.6f; y += 1.6f) {
+
+        glBegin(GL_LINES); 
+        glVertex3f(0, y, 0); 
+        glVertex3f(panelWidth, y, 0);
+        glEnd();
+    }
+    glEnable(GL_LIGHTING);
+    glPopMatrix();
+}
+
+void drawAllRoadsAndSidewalks() {
+
+    //  MAIN ROAD
+    glDisable(GL_LIGHTING);
+    glColor3f(0.08f, 0.08f, 0.08f);
+    drawCube(0, 0.10f, -25.0f, ROAD_HALF, 0.10f, 235.0f);
+
+    glDisable(GL_LIGHTING);
+    glColor3f(0.08f, 0.08f, 0.08f);
+    drawCube(0, 0.10f, 105.0f, ROAD_HALF + 20.0f, 0.10f, 80.0f);
+    glEnable(GL_LIGHTING);
+
+    drawCurbstonesZ(0.0f, 180.0f, -(ROAD_HALF + 20.0f + 0.5f));
+    drawCurbstonesZ(0.0f, 180.0f, (ROAD_HALF + 20.0f + 0.5f));
+
+    glEnable(GL_LIGHTING);
+
+    glDisable(GL_LIGHTING);
+    glColor3f(1.0f, 1.0f, 0.0f);
+    glLineWidth(2.5f);
+    glBegin(GL_LINES);
+    for (float z = -255.0f; z < 210.0f; z += 10.0f) {
+        glVertex3f(0, 0.22f, z);
+        glVertex3f(0, 0.22f, z + 5.0f);
+    }
+    glEnd();
+    glEnable(GL_LIGHTING);
+
+    drawSidewalkZ(-260.0f, 45.0f, -(ROAD_HALF + SW_WIDTH * 0.5f), SW_WIDTH * 0.5f);
+    drawSidewalkZ(-260.0f, 45.0f, (ROAD_HALF + SW_WIDTH * 0.5f), SW_WIDTH * 0.5f);
+    drawCurbstonesZ(-260.0f, 45.0f, -(ROAD_HALF + 0.5f));
+    drawCurbstonesZ(-260.0f, 45.0f, (ROAD_HALF + 0.5f));
+    drawCurbstonesZ(-260.0f, 45.0f, -(ROAD_HALF + SW_WIDTH + 0.5f));
+    drawCurbstonesZ(-260.0f, 45.0f, (ROAD_HALF + SW_WIDTH + 0.5f));
+
+    for (float z = -240.0f; z < 210.0f; z += 30.0f) {
+        drawLampPost(-(ROAD_HALF + SW_WIDTH + 2.0f), z, true);
+        drawLampPost((ROAD_HALF + SW_WIDTH + 2.0f), z, false);
+    }
+}
+void drawAllWalkers() {
+
+    for (int i = 0; i < MAX_WALKERS; i++) {
+        Walker& w = walkers[i];
+        if (!w.isExitPerson && w.boardPhase == 3) continue;
+        if (w.isExitPerson && w.exitPhase == 0) continue;
+
+        if (!w.isExitPerson && w.boardPhase == 2) {
+            float dx = (-17.0f - 7.05f) - w.x;   
+            float dz = (90.0f + 13.5f) - w.z;   
+            float dist = sqrtf(dx * dx + dz * dz);
+            float scale = 0.4f + (dist / 15.0f) * 0.6f;
+            if (scale > 1.0f) scale = 1.0f;
+            if (scale < 0.4f) scale = 0.4f;
+            glPushMatrix();
+            glTranslatef(w.x, 0, w.z);
+            glScalef(scale, scale, scale);
+            glTranslatef(-w.x, 0, -w.z);
+            drawPedestrian(w.x, w.z, w.angle, w.legAngle, w.armAngle,
+                w.shirtR, w.shirtG, w.shirtB, w.pantR, w.pantG, w.pantB,
+                w.skinR, w.skinG, w.skinB, w.isWoman, w.hasHijab);
+            glPopMatrix();
+        }
+        else {
+            drawPedestrian(w.x, w.z, w.angle, w.legAngle, w.armAngle,
+                w.shirtR, w.shirtG, w.shirtB, w.pantR, w.pantG, w.pantB,
+                w.skinR, w.skinG, w.skinB, w.isWoman, w.hasHijab);
+        }
+    }
+}
+
+void drawAllBusCrowd() {      
+    for (int i = 0; i < MAX_BUS_CROWD; i++) {
+        BusPerson& p = busCrowd[i];
+        drawPedestrian(p.x, p.z, p.angle, p.legAngle, p.armAngle,
+            p.shirtR, p.shirtG, p.shirtB, p.pantR, p.pantG, p.pantB,
+            p.skinR, p.skinG, p.skinB, p.isWoman, p.hasHijab);
+    }
+}
+
+void drawAllExitWalkers() {
+    for (int i = 0; i < MAX_EXIT_WALKERS; i++) {
+        ExitWalker& e = exitWalkers[i];
+        if (e.waitTimer > 0) continue;
+        drawPedestrian(e.x, e.z, e.angle, e.legAngle, e.armAngle,
+            e.shirtR, e.shirtG, e.shirtB, e.pantR, e.pantG, e.pantB,
+            e.skinR, e.skinG, e.skinB, e.isWoman, e.hasHijab);
+    }
+}
+
+void drawSceneProps() {
+    drawSittingPedestrian(-(ROAD_HALF + 6.0f), 0, -80.0f, 90.0f);
+    drawSittingPedestrian((ROAD_HALF + 6.0f), 0, 20.0f, -90.0f);
+    drawSittingPedestrian(-(ROAD_HALF + 6.0f), 0, 60.0f, 90.0f);
+    drawAllWalkers();
+}
+void drawLayeredStone(float x, float y, float z, float w, float h, float d) {
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    float layers = 6.0f;
+    float layerH = h / layers;
+    for (int i = 0; i < (int)layers; i++) {
+        if (i % 2 == 0) setMaterial(0.40f, 0.40f, 0.42f);
+        else            setMaterial(0.50f, 0.50f, 0.52f);
+        glPushMatrix();
+        glTranslatef(0, (i * layerH) + (layerH / 2.0f), 0);
+        drawCube(0, 0, 0, w, layerH, d);
+        glPopMatrix();
+    }
+    glPopMatrix();
+}
+
+void renderStrokeText(float x, float y, float z, float scale, const char* text) {
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    glScalef(scale, scale, scale);
+    for (const char* c = text; *c != '\0'; c++)
+        glutStrokeCharacter(GLUT_STROKE_ROMAN, *c);
+    glPopMatrix();
+}
+
+void renderStrokeTextCentered(float x, float y, float z, float scale, const char* text) {
+    glPushMatrix();
+    float length = 0.0f;
+    for (const char* c = text; *c != '\0'; c++)
+        length += glutStrokeWidth(GLUT_STROKE_ROMAN, *c);
+    float offsetX = (length * scale) / 2.0f;
+    glTranslatef(x - offsetX, y, z);
+    glScalef(scale, scale, scale);
+    for (const char* c = text; *c != '\0'; c++)
+        glutStrokeCharacter(GLUT_STROKE_ROMAN, *c);
+    glPopMatrix();
+}
+void drawWolkiteSign(float x, float y, float z, float rotY) {
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    glRotatef(rotY, 0, 1, 0);
+
+    drawLayeredStone(0, 0.8f, 0, 11.0f, 3.0f, 2.2f);
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glPushMatrix();
+    glTranslatef(0, 0.2f, 1.8f);
+    glScalef(14.0f, 0.4f, 1.0f); 
+    glutSolidCube(1.0f);
+    glPopMatrix();
+    glPushMatrix(); 
+    glTranslatef(0, 0.6f, 1.2f);
+    glScalef(13.0f, 0.4f, 1.0f); 
+    glutSolidCube(1.0f); 
+    glPopMatrix();
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glPushMatrix();
+    glTranslatef(0, 5.2f, 0.1f); 
+    glScalef(10.0f, 5.0f, 0.2f); 
+    glutSolidCube(1.0f);
+    glPopMatrix();
+
+    glColor3f(0.0f, 0.0f, 1.0f);
+    glLineWidth(6.0f);
+    renderStrokeTextCentered(0, 6.2f, 0.25f, 0.008f, "WOLKITE");
+    renderStrokeTextCentered(0, 5.2f, 0.25f, 0.007f, "UNIVERSITY");
+    renderStrokeText(-4.5f, 3.5f, 0.25f, 0.003f, "2004 E.C");
+    renderStrokeText(3.0f, 3.5f, 0.25f, 0.003f, "2012 G.C");
+    glLineWidth(1.0f);
+
+    drawLayeredStone(-5.8f, 0.8f, 0, 1.6f, 9.0f, 2.4f);
+    drawLayeredStone(5.8f, 0.8f, 0, 1.6f, 9.0f, 2.4f);
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glPushMatrix();
+    glTranslatef(-5.8f, 10.3f, 0.1f);
+    glScalef(1.2f, 1.2f, 0.2f);
+    glutSolidSphere(1.0, 20, 20);
+    glColor3f(0.0f, 0.3f, 0.8f);
+    glutWireSphere(1.02, 10, 10);
+    glPopMatrix();
+
+    glColor3f(0.1f, 0.1f, 0.1f);
+    float postX[] = { -6, -3, 0, 3, 6 };
+    for (int i = 0; i < 5; i++) {
+        glPushMatrix();
+        glTranslatef(postX[i], 0.5f, 3.0f); 
+        glScalef(0.2f, 1.0f, 0.2f);
+        glutSolidCube(1.0f);
+        glPopMatrix();
+        if (i < 4) {
+            glColor3f(0.6f, 0.6f, 0.6f);
+            glBegin(GL_LINES);
+            glVertex3f(postX[i], 0.8f, 3.0f);
+            glVertex3f(postX[i + 1], 0.8f, 3.0f);
+            glEnd();
+            glColor3f(0.1f, 0.1f, 0.1f);
+        }
+    }
+
+    for (float bx = -10.5f; bx <= 10.5f; bx += 3.0f) {
+        if (fabsf(bx) < 4.0f) continue;
+        glPushMatrix();
+        glTranslatef(bx, 1.2f, 2.0f);
+        glScalef(3.0f, 3.2f, 2.5f);
+        glColor3f(0.85f, 0.8f, 0.1f);
+        glutSolidCube(1.0f); 
+        glPopMatrix();
+    }
+
+    glPopMatrix();
+}
+
+void drawBusStation() {
+    glDisable(GL_LIGHTING);
+    glColor3f(0.02f, 0.02f, 0.02f);
+    drawCube(0.0f, 0.11f, 223.5f, 400.0f, 0.11f, 46.5f);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    glLineWidth(3.0f);
+    glBegin(GL_LINES);
+    glVertex3f(-400.0f, 0.22f, 177.0f);
+    glVertex3f(400.0f, 0.22f, 177.0f);
+    glVertex3f(-400.0f, 0.22f, 270.0f);
+    glVertex3f(400.0f, 0.22f, 270.0f);
+    glEnd();
+    glColor3f(1.0f, 1.0f, 0.0f);
+    glLineWidth(2.5f);
+    glBegin(GL_LINES);
+    for (float x = -400.0f; x < 400.0f; x += 10.0f) {
+        glVertex3f(x, 0.22f, 223.5f); 
+        glVertex3f(x + 5.0f, 0.22f, 223.5f); 
+    }
+    glEnd(); 
+    glEnable(GL_LIGHTING);
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(0, 0.17f, 181, 400, 0.01f, 0.4f);
+    drawCube(0, 0.17f, 267, 400, 0.01f, 0.4f);
+    drawCube(0, 0.17f, 120, 400, 0.01f, 0.4f);
+    drawCube(0, 0.17f, 190, 400, 0.01f, 0.4f);
+    drawLampPost(-160, 115, false);
+    drawLampPost(-60, 115, false);
+    drawLampPost(60, 115, false);
+    drawLampPost(160, 115, false);
+    drawLampPost(-160, 193, true); 
+    drawLampPost(-60, 193, true);
+    drawLampPost(60, 193, true); 
+    drawLampPost(160, 193, true);
+    for (float tx = -380; tx <= 380; tx += 28.0f) {
+        drawTree(tx, 176); 
+        drawTree(tx, 271); 
+    }
+    drawPalmTree(-40, 132);
+    drawPalmTree(40, 132);
+}
+
+void drawArchTruss(float startX, float endX) {
+    glDisable(GL_LIGHTING);
+    glColor3f(0.85f, 0.85f, 0.85f);
+    glLineWidth(10.0f);
+    glBegin(GL_LINES);
+    glVertex3f(0.0f, 28.0f, 0.0f); 
+    glVertex3f(-33.0f, 40.0f, 0.0f);
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glVertex3f(0.0f, 45.0f, 0.0f);
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glVertex3f(33.0f, 40.0f, 0.0f);
+    glEnd(); glEnable(GL_LIGHTING);
+}
+
+void drawCircleDecoration(float x, float y) {
+    glPushMatrix(); 
+    glTranslatef(x, y, 0);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.6f, 0.6f, 0.6f);
+    glLineWidth(3.0f);
+    int segments = 24; float r = 3.5f;
+    glBegin(GL_LINE_LOOP);
+    for (int i = 0; i < segments; i++) {
+        float a = i * 2.0f * 3.14159f / segments; 
+        glVertex3f(cosf(a) * r, sinf(a) * r, 0.1f); 
+    }
+    glEnd();
+    glColor3f(0.4f, 0.4f, 0.45f);
+    glBegin(GL_POLYGON);
+    for (int i = 0; i < segments; i++) { 
+        float a = i * 2.0f * 3.14159f / segments;
+        glVertex3f(cosf(a) * 2.5f, sinf(a) * 2.5f, 0.05f);
+    }
+    glEnd();
+    glEnable(GL_LIGHTING); 
+    glPopMatrix();
+}
+
+void drawWKU_Gate() {
+    glPushMatrix();
+    glTranslatef(0, 0, 45.0f);
+    glScalef(0.6f, 0.6f, 0.6f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.0f, 0.2f, 0.9f);
+    drawText3D(-60.0f, 8.0f, 2.2f, "WOLKITE");
+    drawText3D(-60.0f, 8.1f, 2.2f, "WOLKITE");
+    drawText3D(-59.9f, 8.0f, 2.2f, "WOLKITE"); 
+    drawText3D(-59.9f, 8.1f, 2.2f, "WOLKITE");
+    drawText3D(45.0f, 8.0f, 2.2f, "UNIVERSITY");
+    drawText3D(45.0f, 8.1f, 2.2f, "UNIVERSITY");
+    drawText3D(45.1f, 8.0f, 2.2f, "UNIVERSITY");
+    drawText3D(45.1f, 8.1f, 2.2f, "UNIVERSITY");
+    glEnable(GL_LIGHTING);
+    glDisable(GL_LIGHTING); 
+    glColor3f(0.95f, 0.95f, 0.95f);
+    glLineWidth(16.0f);
+    glBegin(GL_LINE_STRIP);
+    for (float i = -80.0f; i <= 80.0f; i += 0.3f) { 
+        float y = 45.0f - (i * i * 0.005f);
+        glVertex3f(i, y, 0.05f);
+    }
+    glEnd();
+    glColor3f(0.55f, 0.55f, 0.58f);
+    glBegin(GL_QUAD_STRIP);
+    for (float i = -80.0f; i <= -65.0f; i += 0.3f) { 
+        float y = 45.0f - (i * i * 0.005f);
+        glVertex3f(i, 0.0f, 0.0f); 
+        glVertex3f(i, y, 0.0f);
+    }
+    glEnd();
+    glBegin(GL_QUAD_STRIP);
+    for (float i = 65.0f; i <= 80.0f; i += 0.3f) {
+        float y = 45.0f - (i * i * 0.005f); 
+        glVertex3f(i, 0.0f, 0.0f); 
+        glVertex3f(i, y, 0.0f);
+    }
+    glEnd();
+    glBegin(GL_QUAD_STRIP);
+    for (float i = -65.0f; i <= -40.0f; i += 0.3f) { 
+        float y = 45.0f - (i * i * 0.005f);
+        glVertex3f(i, 0.0f, 0.0f);
+        glVertex3f(i, y, 0.0f); 
+    }
+
+    glEnd();
+    glBegin(GL_QUAD_STRIP);
+    for (float i = 40.0f; i <= 65.0f; i += 0.3f) {
+        float y = 45.0f - (i * i * 0.005f);
+        glVertex3f(i, 0.0f, 0.0f);
+        glVertex3f(i, y, 0.0f); 
+    }
+    glEnd(); 
+    glEnable(GL_LIGHTING);
+    drawArchTruss(-80.0f, 80.0f);
+
+    for (float lx = -70.0f; lx <= 70.0f; lx += 9.0f) {
+        float ly = 45.0f - (lx * lx * 0.005f);
+        setMaterial(1.0f, 0.95f, 0.4f);
+        glPushMatrix();
+        glTranslatef(lx, ly - 1.5f, 0.3f); 
+        drawSphere(0.6f, 8, 8); 
+        glPopMatrix();
+    }
+
+    drawCircleDecoration(-50.0f, 14.0f);
+    drawCircleDecoration(50.0f, 14.0f);
+    setMaterial(0.88f, 0.88f, 0.90f);
+    drawCube(0.0f, 12.0f, 0.0f, 1.2f, 12.0f, 1.2f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.75f, 0.75f, 0.78f);
+    glBegin(GL_TRIANGLES);
+    glVertex3f(-1.2f, 24.0f, 1.2f);
+    glVertex3f(1.2f, 24.0f, 1.2f); 
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glVertex3f(1.2f, 24.0f, 1.2f);
+    glVertex3f(1.2f, 24.0f, -1.2f);
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glVertex3f(1.2f, 24.0f, -1.2f);
+    glVertex3f(-1.2f, 24.0f, -1.2f);
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glVertex3f(-1.2f, 24.0f, -1.2f); 
+    glVertex3f(-1.2f, 24.0f, 1.2f);
+    glVertex3f(0.0f, 28.0f, 0.0f);
+    glEnd();
+
+    drawRoundPillar(-25.0f, 0, 1.6f, 37.0f); 
+    drawRoundPillar(25.0f, 0, 1.6f, 37.0f);
+    drawRoundPillar(-39.0f, 0, 1.8f, 36.0f);
+    drawRoundPillar(39.0f, 0, 1.8f, 36.0f);
+    drawRoundPillar(39.0f, 0, 1.8f, 24.0f);
+    drawGatePanel(1.2f, 1.0f, gateAngle, 20.0f);
+    drawGatePanel(-21.2f, -1.0f, gateAngle, 20.0f);
+    drawGuardHouse(-75, -15); 
+    drawGuardHouse(75, -15);
+    drawPalmTree(-75, 23);
+    drawPalmTree(75, 23);
+    drawUmbrellaTree(-85, 40);
+    drawUmbrellaTree(85, 40);
+    glPopMatrix();
+}
+
+void drawSplitRoads() {
+   
+    glPushMatrix();
+    glTranslatef(-22.0f, 0.0f, -250.0f);
+    glRotatef(25.0f, 0.0f, 1.0f, 0.0f);
+    setMaterial(0.06f, 0.06f, 0.07f);
+    drawCube(0.0f, 0.1f, -85.0f, 15.0f, 0.05f, 90.0f);
+    {
+        int et = 0;
+        for (float dz = 0.0f; dz > -170.0f; dz -= 4.0f) {
+            if (et % 2 == 0) setMaterial(1.0f, 1.0f, 1.0f);
+            else              setMaterial(0.1f, 0.1f, 0.1f);
+            drawCube(-15.0f, 0.15f, dz - 2.0f, 0.4f, 0.05f, 2.0f);
+            drawCube(15.0f, 0.15f, dz - 2.0f, 0.4f, 0.05f, 2.0f);
+            et++;
+        }
+    }
+
+    glPopMatrix();
+    glPushMatrix();
+    glTranslatef(22.0f, 0.0f, -250.0f);
+    glRotatef(-25.0f, 0.0f, 1.0f, 0.0f);
+    setMaterial(0.06f, 0.06f, 0.07f);
+    drawCube(0.0f, 0.1f, -85.0f, 15.0f, 0.05f, 90.0f);
+    {
+        int et = 0;
+        for (float dz = 0.0f; dz > -170.0f; dz -= 4.0f) {
+            if (et % 2 == 0) setMaterial(1.0f, 1.0f, 1.0f);
+            else              setMaterial(0.1f, 0.1f, 0.1f);
+            drawCube(-15.0f, 0.15f, dz - 2.0f, 0.4f, 0.05f, 2.0f);
+            drawCube(15.0f, 0.15f, dz - 2.0f, 0.4f, 0.05f, 2.0f);
+            et++;
+        }
+    }
+    glPopMatrix();
+}
+
+
+void drawLEDScreen() {
+
+    glPushMatrix();
+    glTranslatef(0.0f, 0.0f, -262.0f);
+
+    // Pole
+    setMaterial(0.25f, 0.25f, 0.25f);
+    glPushMatrix();
+    glTranslatef(0.0f, 10.0f, 0.0f);
+    glScalef(1.2f, 20.0f, 1.2f);
+    glutSolidCube(1.0f);
+    glPopMatrix();
+
+    // Screen frame
+    setMaterial(0.1f, 0.1f, 0.1f);
+    drawCube(0.0f, 26.0f, 0.0f, 14.0f, 8.0f, 1.0f);
+
+    // Screen surface
+    setMaterial(0.0f, 0.75f, 0.95f);
+    drawCube(0.0f, 26.0f, 1.05f, 13.0f, 7.0f, 0.05f);
+
+    glPopMatrix();
+}
+void drawWideRoadTrees() {
+  
+    float zStart = 25.0f;
+    float zEnd = 185.0f;
+    float leftRows[] = {
+        -43.0f, -55.0f, 
+        -68.0f, -81.0f,
+        -95.0f, -110.0f 
+    };
+    float rightRows[] = { 
+        43.0f,  55.0f, 
+        68.0f,  81.0f, 
+        95.0f,  110.0f 
+    };
+
+    int numRows = 6;
+    float baseSpacing = 14.0f;
+
+    for (int r = 0; r < numRows; r++) {
+      
+        float rowOffsetZ = (r % 2) * 7.0f + (r * 3.0f);
+        float spacing = baseSpacing - (r * 0.5f); 
+
+        if (spacing < 10.0f) spacing = 10.0f;
+
+        for (float z = zStart + rowOffsetZ; z <= zEnd; z += spacing) {
+            int idx = (int)(z * 1.3f + r * 7);
+
+            switch (idx % 3) {
+            case 0: 
+                drawTree(leftRows[r], z);   
+                break;
+            case 1:
+                drawPalmTree(leftRows[r], z); 
+                break;
+            case 2: 
+                drawUmbrellaTree(leftRows[r], z);
+                break;
+            }
+
+            switch ((idx + r) % 3) {
+            case 0:
+                drawPalmTree(rightRows[r], z);  
+                break;
+            case 1: 
+                drawTree(rightRows[r], z); 
+                break;
+            case 2:
+                drawUmbrellaTree(rightRows[r], z);
+                break;
+            }
+        }
+    }
+}
+void drawEnvironment() {
+
+    glEnable(GL_LIGHTING);
+    drawSkyAndGrass();
+    drawAllRoadsAndSidewalks();
+    drawWideRoadTrees();
+    drawSceneProps();
+    drawSplitRoads();
+    drawLEDScreen();
+}
+
+void drawCentralLawnForest() {
+
+    drawTree(-95, -5); 
+    drawTree(-120, -20);
+    drawTree(-90, -35);
+    drawTree(60, -20); 
+    drawTree(90, -40);
+}
+
+void drawCobblestoneWalkway(float startZ, float endZ, float xPos) {
+
+    int row = 0;
+    for (float z = startZ; z < endZ; z += 3.0f) {
+        int col = 0;
+        for (float x = xPos; x < xPos + 12.0f; x += 4.0f) {
+            if ((row + col) % 2 == 0) setMaterial(0.35f, 0.33f, 0.30f);
+            else setMaterial(0.55f, 0.52f, 0.48f);
+            drawCube(x, 0.2f, z + 1.5f, 1.8f, 0.2f, 1.3f); col++;
+        }
+        row++;
+    }
+}
+
+void drawEngineeringCollege() {
+
+    glPushMatrix(); 
+    glTranslatef(-95.0f, 0.0f, -75.0f);
+    glDisable(GL_LIGHTING); 
+    glColor3f(1.0f, 0.55f, 0.0f);
+    drawCube(0.0f, 24.0f, 0.0f, 18.0f, 24.0f, 32.0f);
+    glEnable(GL_LIGHTING);
+    glColor3f(0.20f, 0.25f, 0.35f);
+
+    for (int r = 0; r < 3; r++) for (float z = -22.0f; z <= 22.0f; z += 14.0f) {
+        drawCube(18.1f, 10.0f + (r * 15.0f), z, 0.1f, 4.0f, 4.5f); 
+
+    }
+    glDisable(GL_LIGHTING);
+    glColor3f(0.1f, 0.1f, 0.1f);
+    drawText3D(18.3f, 52.0f, -15.0f, "ENGINEERING COLLEGE");
+    glEnable(GL_LIGHTING);
+    for (float offX = -118.0f; offX <= -102.0f; offX += 4.0f) { 
+        drawCobblestoneWalkway(-107.0f, -43.0f, offX); 
+    }
+    glPopMatrix();
+}
+
+void drawCCIBuilding() {
+
+    glPushMatrix();
+    glTranslatef(-80.0f, 0.0f, -250.0f);
+    glRotatef(25.0f, 0.0f, 1.0f, 0.0f);
+    glDisable(GL_LIGHTING); 
+    glColor3f(1.0f, 0.55f, 0.0f);
+    drawCube(0.0f, 25.0f, 0.0f, 18.0f, 25.0f, 32.0f); 
+    glEnable(GL_LIGHTING);
+    glColor3f(0.20f, 0.22f, 0.28f);
+    drawCube(0.0f, 50.5f, 0.0f, 19.0f, 0.8f, 33.0f);
+    glColor3f(0.30f, 0.50f, 0.70f);
+    for (int r = 0; r < 3; r++) for (float z = -22.0f; z <= 22.0f; z += 14.0f) drawCube(18.1f, 12.0f + r * 14.0f, z, 0.1f, 4.5f, 4.5f);
+    glColor3f(0.40f, 0.25f, 0.15f); 
+    drawCube(18.1f, 8.5f, 0.0f, 0.1f, 8.5f, 5.0f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.0f, 0.0f, 0.0f);
+    drawText3D(18.5f, 54.0f, -8.0f, "CCI BUILDING");
+    glEnable(GL_LIGHTING);
+    glPopMatrix();
+
+}
+
+void drawRegistrarBuilding() {
+
+    glPushMatrix(); 
+    glTranslatef(100.0f, 0.0f, -255.0f); 
+    glRotatef(-25.0f, 0.0f, 1.0f, 0.0f);
+    glDisable(GL_LIGHTING); 
+    glColor3f(1.0f, 0.55f, 0.0f);
+    drawCube(0.0f, 24.0f, 0.0f, 18.0f, 24.0f, 32.0f); 
+    glEnable(GL_LIGHTING);
+    glColor3f(0.53f, 0.81f, 0.92f);
+    for (int r = 0; r < 3; r++) for (float z = -22.0f; z <= 22.0f; z += 14.0f) drawCube(-18.1f, 10.0f + (r * 15.0f), z, 0.1f, 4.0f, 4.5f);
+    glColor3f(0.1f, 0.1f, 0.1f); 
+    drawCube(-18.1f, 7.0f, 0.0f, 0.1f, 7.0f, 4.5f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.0f, 0.0f, 0.0f);
+    drawText3D(-17.5f, 52.0f, -12.0f, "REGISTRAR BUILDING");
+    glEnable(GL_LIGHTING);
+    glPopMatrix();
+
+}
+
+void drawCompoundWall() {
+
+    glPushMatrix();
+    glTranslatef(0, 0, 45.0f);
+    glScalef(0.7f, 0.6f, 0.6f);
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(-125.0f, 5.0f, 0.0f, 55.0f, 5.0f, 1.0f);
+
+    for (float px = -85.0f; px >= -130.0f; px -= 20.0f) {
+
+        setMaterial(0.95f, 0.95f, 0.95f);
+        drawCube(px, 7.0f, 0.0f, 2.0f, 7.0f, 2.0f);
+        setMaterial(0.85f, 0.85f, 0.85f);
+        drawCube(px, 14.5f, 0.0f, 2.5f, 0.8f, 2.5f);
+
+    }
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(-70.0f, 8.0f, 0.0f, 2.5f, 8.0f, 2.5f);
+    setMaterial(0.85f, 0.85f, 0.85f);
+    drawCube(-70.0f, 16.5f, 0.0f, 3.0f, 1.0f, 3.0f);
+    setMaterial(0.90f, 0.90f, 0.90f);
+    drawCube(-200.0f, 10.5f, 0.0f, 55.0f, 0.5f, 0.8f);
+    setMaterial(0.80f, 0.80f, 0.80f);
+    drawCube(-200.0f, 1.0f, 0.0f, 55.0f, 1.0f, 1.2f);
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(125.0f, 5.0f, 0.0f, 55.0f, 5.0f, 1.0f);
+
+    for (float px = 85.0f; px <= 130.0f; px += 20.0f) {
+
+        setMaterial(0.95f, 0.95f, 0.95f);
+        drawCube(px, 7.0f, 0.0f, 2.0f, 7.0f, 2.0f);
+        setMaterial(0.85f, 0.85f, 0.85f);
+        drawCube(px, 14.5f, 0.0f, 2.5f, 0.8f, 2.5f);
+
+    }
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(70.0f, 8.0f, 0.0f, 2.5f, 8.0f, 2.5f);
+    setMaterial(0.85f, 0.85f, 0.85f); 
+    drawCube(70.0f, 16.5f, 0.0f, 3.0f, 1.0f, 3.0f);
+    setMaterial(0.90f, 0.90f, 0.90f); 
+    drawCube(200.0f, 10.5f, 0.0f, 55.0f, 0.5f, 0.8f);
+    setMaterial(0.80f, 0.80f, 0.80f);
+    drawCube(200.0f, 1.0f, 0.0f, 55.0f, 1.0f, 1.2f);
+
+    setMaterial(0.92f, 0.92f, 0.92f);
+    drawCube(-200.0f, 5.0f, 0.0f, 52.0f, 5.0f, 1.0f);
+    drawCube(200.0f, 5.0f, 0.0f, 52.0f, 5.0f, 1.0f);
+
+    glEnable(GL_LIGHTING); 
+    glPopMatrix();
+
+
+}
+
+//  BUS FUNCTIONS
+void drawWheel(float x, float y, float z) {
+
+    glPushMatrix();
+    glTranslatef(x, y, z);
+    setMaterial(0.10f, 0.10f, 0.10f);
+    glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
+    GLUquadric* qt = gluNewQuadric();
+    gluCylinder(qt, 2.2f, 2.2f, 1.8f, 16, 1); 
+    gluDeleteQuadric(qt);
+    setMaterial(0.70f, 0.70f, 0.72f);
+    glPushMatrix(); 
+    glTranslatef(0, 0, 0.9f);
+    GLUquadric* qh = gluNewQuadric(); 
+    gluDisk(qh, 0.0f, 1.2f, 12, 1);
+    gluDeleteQuadric(qh);
+    glPopMatrix();
+    glPopMatrix();
+
+}
+
+void drawBus(float x, float y, float z, float rotY, bool doorOpen = false) {
+
+    glPushMatrix();
+    glTranslatef(x, y, z);
+
+    glScalef(0.9f, 0.9f, 0.9f);
+    glRotatef(rotY, 0, 1, 0);
+
+    const float BR = 0.68f, BG = 0.92f, BB = 0.84f;
+    const float DR = 0.55f, DG = 0.78f, DB = 0.70f;
+
+    setMaterial(0.13f, 0.13f, 0.13f);
+    drawCube(0.0f, 1.3f, 0.0f, 7.0f, 1.3f, 18.0f);
+
+    setMaterial(BR, BG, BB);
+    drawCube(0.0f, 6.5f, 0.0f, 6.8f, 4.0f, 18.0f);
+
+    setMaterial(DR, DG, DB);
+    drawCube(0.0f, 11.0f, 0.0f, 6.6f, 0.5f, 18.0f);
+
+    setMaterial(0.20f, 0.55f, 0.40f);
+    drawCube(0.0f, 11.8f, 0.0f, 6.0f, 0.2f, 17.0f);
+
+    for (float rz = -14.0f; rz <= 14.0f; rz += 4.0f)
+        drawCube(0.0f, 12.1f, rz, 5.8f, 0.15f, 0.2f);
+    drawCube(-5.5f, 11.9f, 0.0f, 0.2f, 0.3f, 16.5f);
+    drawCube(5.5f, 11.9f, 0.0f, 0.2f, 0.3f, 16.5f);
+
+    setMaterial(0.08f, 0.10f, 0.14f);
+    drawCube(0.0f, 8.5f, 18.1f, 5.5f, 2.2f, 0.3f);
+
+    setMaterial(BR, BG, BB);
+    drawCube(0.0f, 5.5f, 18.2f, 6.6f, 1.2f, 0.3f);
+
+    setMaterial(0.08f, 0.08f, 0.08f);
+    drawCube(0.0f, 3.8f, 18.4f, 5.5f, 0.5f, 0.3f);
+    for (float gy = 3.4f; gy <= 4.2f; gy += 0.25f)
+        drawCube(0.0f, gy, 18.45f, 5.3f, 0.08f, 0.1f);
+
+    setMaterial(0.15f, 0.15f, 0.15f);
+    drawCube(0.0f, 2.2f, 18.5f, 7.0f, 0.6f, 0.5f);
+
+    setMaterial(0.95f, 0.95f, 0.80f);
+    drawCube(-4.5f, 4.5f, 18.7f, 1.4f, 0.8f, 0.2f);
+    drawCube(4.5f, 4.5f, 18.7f, 1.4f, 0.8f, 0.2f);
+
+    setMaterial(1.0f, 0.55f, 0.0f);
+    drawCube(-5.8f, 4.5f, 18.5f, 0.6f, 0.6f, 0.2f);
+    drawCube(5.8f, 4.5f, 18.5f, 0.6f, 0.6f, 0.2f);
+
+    setMaterial(0.90f, 0.90f, 0.90f);
+    drawCube(-3.5f, 2.2f, 18.85f, 2.5f, 0.5f, 0.1f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.0f, 0.0f, 0.5f);
+    drawText3D(-5.5f, 1.9f, 19.0f, "ET 2642");
+    glEnable(GL_LIGHTING);
+
+    setMaterial(0.08f, 0.11f, 0.15f);
+    drawCube(-6.9f, 9.0f, 2.0f, 0.2f, 1.8f, 12.0f);
+    drawCube(-6.9f, 9.0f, 15.5f, 0.2f, 1.8f, 2.0f);
+    setMaterial(BR, BG, BB);
+    for (float wz = -8.0f; wz <= 14.0f; wz += 4.5f)
+        drawCube(-6.9f, 9.0f, wz, 0.25f, 2.0f, 0.35f);
+
+    setMaterial(0.08f, 0.11f, 0.15f);
+    drawCube(6.9f, 9.0f, 2.0f, 0.2f, 1.8f, 12.0f);
+    drawCube(6.9f, 9.0f, 15.5f, 0.2f, 1.8f, 2.0f);
+    setMaterial(BR, BG, BB);
+    for (float wz = -8.0f; wz <= 14.0f; wz += 4.5f)
+        drawCube(6.9f, 9.0f, wz, 0.25f, 2.0f, 0.35f);
+
+    float doorSwing = doorOpen ? 70.0f : 0.0f;
+
+    setMaterial(DR * 0.85f, DG * 0.85f, DB * 0.85f);
+    drawCube(7.05f, 6.5f, 13.5f, 0.28f, 4.1f, 3.6f);
+    glPushMatrix();
+    glTranslatef(-7.05f, 0.0f, 10.0f);      
+    glRotatef(doorSwing, 0.0f, 1.0f, 0.0f); 
+    setMaterial(DR, DG, DB);
+    drawCube(-0.25f, 6.5f, 3.5f, 0.25f, 4.0f, 3.5f);
+
+    setMaterial(0.10f, 0.14f, 0.18f);
+    drawCube(-0.32f, 7.5f, 4.0f, 0.15f, 2.2f, 1.3f);
+    drawCube(-0.32f, 7.5f, 2.8f, 0.15f, 2.2f, 1.3f);
+
+    setMaterial(0.6f, 0.6f, 0.6f);
+    drawCube(-0.35f, 6.5f, 3.4f, 0.1f, 0.15f, 0.5f);
+    glPopMatrix();
+
+    setMaterial(0.20f, 0.20f, 0.20f);
+    drawCube(-7.6f, 2.5f, 13.5f, 0.5f, 0.25f, 3.0f);
+
+    setMaterial(0.95f, 0.95f, 0.95f);
+    drawCube(7.0f, 8.0f, 3.0f, 0.12f, 1.8f, 4.5f);
+    glDisable(GL_LIGHTING);
+    glColor3f(0.1f, 0.2f, 0.5f);
+    drawText3D(7.15f, 7.5f, 2.5f, "WKU");
+    glEnable(GL_LIGHTING);
+
+    setMaterial(0.12f, 0.12f, 0.12f);
+    drawCube(-7.8f, 8.5f, 16.0f, 0.15f, 0.15f, 1.5f);
+    drawCube(-8.2f, 8.5f, 17.2f, 0.5f, 0.9f, 0.15f);
+    drawCube(7.8f, 8.5f, 16.0f, 0.15f, 0.15f, 1.5f);
+    drawCube(8.2f, 8.5f, 17.2f, 0.5f, 0.9f, 0.15f);
+
+    setMaterial(BR, BG, BB);
+    drawCube(0.0f, 6.5f, -18.2f, 6.7f, 4.0f, 0.3f);
+
+    setMaterial(0.10f, 0.14f, 0.18f);
+    drawCube(0.0f, 9.0f, -18.3f, 4.8f, 1.8f, 0.2f);
+    setMaterial(0.9f, 0.1f, 0.1f);
+    drawCube(-5.8f, 5.5f, -18.4f, 1.2f, 1.0f, 0.15f);
+    drawCube(5.8f, 5.5f, -18.4f, 1.2f, 1.0f, 0.15f);
+
+    setMaterial(0.15f, 0.15f, 0.15f);
+    drawCube(0.0f, 2.2f, -18.5f, 7.0f, 0.6f, 0.4f);
+
+    drawWheel(-7.5f, 2.8f, 13.0f);
+    drawWheel(7.5f, 2.8f, 13.0f);
+    drawWheel(-7.5f, 2.8f, -8.0f);
+    drawWheel(7.5f, 2.8f, -8.0f);
+
+    glPopMatrix();
+}
+
+void drawBus2(float x, float y, float z, float rotY, bool doorOpen = false) {
+    drawBus(x, y, z, rotY, doorOpen);
+}
+
+
+//Sun
+void drawSun(float angle) {
+
+    float rad = angle * 3.14159f / 180.0f;
+    float sy = sinf(rad);
+    if (sy < 0) return;
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glMatrixMode(GL_PROJECTION); 
+    glPushMatrix();
+    glLoadIdentity(); 
+    gluOrtho2D(0, 1024, 0, 640);
+    glMatrixMode(GL_MODELVIEW); 
+    glPushMatrix(); 
+    glLoadIdentity();
+    float t = (angle > 180.0f) ? 1.0f - (angle - 180.0f) / 180.0f : angle / 180.0f;
+    float screenX = 80.0f + t * 864.0f;
+    float heightT = 4.0f * sy * (1.0f - sy);
+    float screenY = 80.0f + heightT * 460.0f;
+    glColor3f(1.0f, 0.85f + sy * 0.1f, 0.2f);
+    glBegin(GL_TRIANGLE_FAN); 
+    glVertex2f(screenX, screenY);
+
+    for (int i = 0; i <= 32; i++) { 
+
+        float a = i * 2.0f * 3.14159f / 32; 
+    glVertex2f(screenX + cosf(a) * 36.0f, screenY + sinf(a) * 36.0f);
+
+    }
+
+    glEnd();
+    glColor3f(1.0f, 0.95f, 0.25f);
+    glBegin(GL_TRIANGLE_FAN);
+    glVertex2f(screenX, screenY);
+
+    for (int i = 0; i <= 32; i++) {
+
+        float a = i * 2.0f * 3.14159f / 32; 
+        glVertex2f(screenX + cosf(a) * 24.0f, screenY + sinf(a) * 24.0f);
+
+    }
+
+    glEnd();
+    glColor3f(1.0f, 1.0f, 0.90f);
+    glBegin(GL_TRIANGLE_FAN); 
+    glVertex2f(screenX, screenY);
+
+    for (int i = 0; i <= 24; i++) {
+
+        float a = i * 2.0f * 3.14159f / 24; 
+        glVertex2f(screenX + cosf(a) * 13.0f, screenY + sinf(a) * 13.0f);
+
+    }
+
+    glEnd();
+    glColor3f(1.0f, 0.90f, 0.20f);
+    glLineWidth(2.0f);
+    glBegin(GL_LINES);
+    for (int i = 0; i < 16; i++) {
+        float a = i * 2.0f * 3.14159f / 16;
+        float inner = (i % 2 == 0) ? 28.0f : 26.0f, outer = (i % 2 == 0) ? 44.0f : 36.0f;
+        glVertex2f(screenX + cosf(a) * inner, screenY + sinf(a) * inner);
+        glVertex2f(screenX + cosf(a) * outer, screenY + sinf(a) * outer);
+
+    }
+
+    glEnd();
+    glMatrixMode(GL_PROJECTION); 
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW); 
+    glPopMatrix();
+    glDepthMask(GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+
+}
+
+void applyCamera() {
+
+    if (cameraMode == 0) {
+        float rX = camAngleX * 3.14159f / 180.0f;
+        float rY = camAngleY * 3.14159f / 180.0f;
+        float ex = camDist * sinf(rY) * cosf(rX);
+        float ey = camDist * sinf(rX);
+        float ez = camDist * cosf(rY) * cosf(rX);
+        gluLookAt(ex, ey + 15.0f, ez, 0.0, 12.0, 30.0, 0.0, 1.0, 0.0);
+
+    }
+    else if (cameraMode == 1) {
+        int idx = followWalkerIdx % MAX_WALKERS;
+        Walker& w = walkers[idx];
+        float tx = w.x, tz = w.z, ty = 8.0f;
+
+        float ang = (w.angle - 180.0f) * 3.14159f / 180.0f;
+        float camX = tx - sinf(ang) * 25.0f;
+        float camZ = tz - cosf(ang) * 25.0f;
+        float camY = ty + 12.0f;
+        gluLookAt(camX, camY, camZ, tx, ty, tz, 0.0, 1.0, 0.0);
+
+    }
+
+    else if (cameraMode == 2) {
+
+        float tx = bus1PosX, tz = bus1PosZ, ty = 6.0f;
+        float ang = bus1RotY * 3.14159f / 180.0f;
+        float camX = tx - sinf(ang) * 50.0f;
+        float camZ = tz - cosf(ang) * 50.0f;
+        float camY = ty + 20.0f;
+        gluLookAt(camX, camY, camZ, tx, ty, tz, 0.0, 1.0, 0.0);
+
+    }
+
+    else if (cameraMode == 3) {
+
+        float tx = bus2PosX, tz = bus2PosZ, ty = 6.0f;
+        float ang = bus2RotY * 3.14159f / 180.0f;
+        float camX = tx - sinf(ang) * 50.0f;
+        float camZ = tz - cosf(ang) * 50.0f;
+        float camY = ty + 20.0f;
+        gluLookAt(camX, camY, camZ, tx, ty, tz, 0.0, 1.0, 0.0);
+
+    }
+
+    else if (cameraMode == 4) {
+    
+        float rX = demoPitch * 3.14159f / 180.0f;
+        float rY = demoRotAngle * 3.14159f / 180.0f;
+        float ex = demoDist * sinf(rY) * cosf(rX);
+        float ey = demoDist * sinf(rX);
+        float ez = demoDist * cosf(rY) * cosf(rX);
+        gluLookAt(ex, ey + 15.0f, ez, 0.0, 12.0, 30.0, 0.0, 1.0, 0.0);
+        demoRotAngle += demoRotSpeed;
+        if (demoRotAngle >= 360.0f) demoRotAngle = 0.0f;
+
+    }
+}
+
+void drawSplashScreen() {
+
+    int w = 1024, h = 640;
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0, w, 0, h);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+
+    glColor3f(0.07f, 0.10f, 0.35f);
+    glBegin(GL_QUADS);
+    glVertex2f(0, 0); 
+    glVertex2f(w, 0);
+    glVertex2f(w, h);
+    glVertex2f(0, h);
+    glEnd();
+
+    glColor3f(0.18f, 0.42f, 0.78f);
+    glBegin(GL_QUADS);
+    glVertex2f(0, h - 6); 
+    glVertex2f(w, h - 6);
+    glVertex2f(w, h); 
+    glVertex2f(0, h);
+    glEnd();
+
+    glBegin(GL_QUADS);
+    glVertex2f(0, 0);
+    glVertex2f(w, 0);
+    glVertex2f(w, 5); 
+    glVertex2f(0, 5);
+    glEnd();
+
+    glBegin(GL_QUADS);
+    glVertex2f(160, 195); 
+    glVertex2f(864, 195);
+    glVertex2f(864, 197);
+    glVertex2f(160, 197);
+    glEnd();
+
+    auto bitmapString = [](float x, float y, void* font, const char* s) {
+
+        glRasterPos2f(x, y);
+        while (*s) glutBitmapCharacter(font, *s++);
+
+    };
+
+    glColor3f(0.56f, 0.75f, 0.95f);
+    bitmapString(390, 600, GLUT_BITMAP_HELVETICA_18, "WOLKITE UNIVERSITY");
+
+    glColor3f(1.0f, 1.0f, 1.0f);
+    bitmapString(260, 572, GLUT_BITMAP_TIMES_ROMAN_24, "Computer Graphics Project");
+
+    glColor3f(0.85f, 0.92f, 1.0f);
+    bitmapString(315, 544, GLUT_BITMAP_HELVETICA_18, "WKU BUS SYSTEM");
+
+    glColor3f(1.0f, 0.85f, 0.20f);
+    bitmapString(385, 508, GLUT_BITMAP_HELVETICA_18, " WKU SCENE CONTROLS  ");
+
+    glColor3f(0.80f, 0.80f, 0.80f);
+    bitmapString(300, 482, GLUT_BITMAP_HELVETICA_18, "[A/D] Rotate   [W/S] Tilt   [+/-] Zoom");
+    bitmapString(300, 458, GLUT_BITMAP_HELVETICA_18, "[O] Free   [F] Follow Person   [4] Demo");
+    bitmapString(300, 434, GLUT_BITMAP_HELVETICA_18, "[1] Bus-1   [2] Bus-2   [N] Next Person");
+    bitmapString(300, 410, GLUT_BITMAP_HELVETICA_18, "[G] Gate   [P] Screenshot   [H] HUD off");
+
+    glColor3f(0.56f, 0.75f, 0.95f);
+    bitmapString(440, 374, GLUT_BITMAP_HELVETICA_12, "GROUP MEMBERS");
+
+    const char* members[] = {
+
+        "1. FILSETA TADESSE        ID:NSR/1020/16",
+        "2. MIHIRET GETU           ID: NSR/0568/16",
+        "3. SAMRAWIT LEMA          ID:NSR/0675/16",
+        "4. BERSUFIKAD KALSA       ID:NSR/0158/16",
+        "5. BEREKET ASFAW          ID:NSR/0152/16",
+        "6. MESUD NUREDIN          ID: NSR/0567/16",
+
+    };
+
+
+    int numMembers = 6;
+    float memberStartY = 348.0f;
+    float memberStep = 28.0f;
+
+    glColor3f(0.95f, 0.95f, 0.95f);
+
+    for (int i = 0; i < numMembers; i++) {
+        bitmapString(270, memberStartY - i * memberStep,
+            GLUT_BITMAP_HELVETICA_18, members[i]);
+
+    }
+
+    glColor3f(0.55f, 0.65f, 0.75f);
+    bitmapString(340, 170, GLUT_BITMAP_HELVETICA_12,
+        "Department of Computer Science   |   2018 E.C");
+
+    static float blinkTimer = 0.0f;
+    blinkTimer += 0.04f;
+    float alpha = 0.55f + 0.45f * sinf(blinkTimer);
+    glColor3f(1.0f, 0.88f * alpha, 0.20f * alpha);
+    bitmapString(365, 130, GLUT_BITMAP_HELVETICA_18,
+        "Press  ENTER  to start the simulation");
+
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+
+}
+
+void display() {
+
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glLoadIdentity();
+
+    if (showSplash) {
+
+        glClearColor(0.07f, 0.10f, 0.35f, 1.0f);
+        drawSplashScreen();
+        glutSwapBuffers();
+        return;  
+
+    }
+
+    applyCamera();   
+
+    glDepthMask(GL_FALSE); glDisable(GL_DEPTH_TEST);
+    drawSun(sunAngle);
+    glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
+
+    float lightPos[] = { 120, 200, 80, 1 };
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
+
+    drawEnvironment();
+    drawCentralLawnForest();
+    drawEngineeringCollege();
+    drawCCIBuilding();
+    drawRegistrarBuilding();
+    drawCompoundWall();
+    drawWKU_Gate();
+    drawBusStation();
+    drawWolkiteSign(50.0f, 0.0f, 160.0f, 90.0f);
+    drawBus(bus1PosX, 0.0f, bus1PosZ, bus1RotY, bus1DoorOpen);
+    drawBus2(bus2PosX, 0.0f, bus2PosZ, bus2RotY, false);
+
+    drawHUD();
+
+    glutSwapBuffers();
+
+}
+
+
+void updateSunLight() {
+
+    float rad = sunAngle * 3.14159f / 180.0f;
+    float sunX = -sunRadius * cosf(rad), sunY = sunRadius * sinf(rad);
+    float lightPos[] = { sunX, sunY, 0.0f, 1.0f };
+    glLightfv(GL_LIGHT0, GL_POSITION, lightPos);
+    float t = (sunY > 0) ? sunY / sunRadius : 0.0f;
+    if (t > 1) t = 1;
+    float horizonRed = 0.95f, horizonGreen = 0.45f, horizonBlue = 0.10f;
+    float noonRed = 0.40f, noonGreen = 0.70f, noonBlue = 1.00f;
+    float nightRed = 0.02f, nightGreen = 0.02f, nightBlue = 0.08f;
+    float skyR, skyG, skyB;
+    if (sunY >= 0) {
+
+        skyR = horizonRed + (noonRed - horizonRed) * t;
+        skyG = horizonGreen + (noonGreen - horizonGreen) * t;
+        skyB = horizonBlue + (noonBlue - horizonBlue) * t;
+
+    }
+
+    else {
+
+        skyR = nightRed; skyG = nightGreen; skyB = nightBlue;
+
+    }
+
+    glClearColor(skyR, skyG, skyB, 1.0f);
+    float ambVal = 0.15f + t * 0.45f;
+    float ambient[] = { ambVal, ambVal * 0.95f, ambVal * 0.85f, 1.0f };
+    glLightfv(GL_LIGHT0, GL_AMBIENT, ambient);
+    float diffR = 0.6f + t * 0.4f, diffG = 0.4f + t * 0.6f, diffB = 0.2f + t * 0.8f;
+    float diffuse[] = { diffR, diffG, diffB, 1.0f };
+    glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse);
+    sunAngle += sunSpeed;
+    if (sunAngle >= 360.0f) sunAngle = 0.0f;
+}
+
+
+void update(int value) {
+
+    updateSunLight();
+    updateWalkers();
+    updateBusCrowd();
+    updateExitWalkers();
+    checkBusBoarding();
+    checkBus2Departure();
+
+    // ── BUS 2 DEPARTURE ──
+    if (bus2DepartPhase == 1) {
+        bus2PosZ += 0.6f;
+        if (bus2PosZ >= 195.0f) {
+            bus2PosZ = 195.0f;
+            bus2ArcCenterX = bus2PosX + BUS2_TURN_RAD;
+            bus2ArcCenterZ = bus2PosZ;
+            bus2TurnAngle = 0.0f;
+            bus2DepartPhase = 2;
+        }
+    }
+
+    else if (bus2DepartPhase == 2) {
+
+        bus2TurnAngle += 0.4f; if (bus2TurnAngle > 90.0f) bus2TurnAngle = 90.0f;
+        float rad = bus2TurnAngle * 3.14159f / 180.0f;
+        bus2PosX = bus2ArcCenterX - BUS2_TURN_RAD * cosf(rad);
+        bus2PosZ = bus2ArcCenterZ + BUS2_TURN_RAD * sinf(rad);
+        bus2RotY = bus2TurnAngle;
+        if (bus2TurnAngle >= 90.0f) {
+            bus2RotY = 90.0f;
+        bus2DepartPhase = 3;
+
+        }
+    }
+
+    else if (bus2DepartPhase == 3) {
+
+        bus2PosX += 0.8f;
+        if (bus2PosX > 650.0f) {
+            bus2DepartPhase = 0;
+            bus2PosX = BUS2_START_X;
+            bus2PosZ = BUS2_START_Z;
+            bus2RotY = 0; bus2TurnAngle = 0; 
+            bus2ReadyToLeave = false;
+            allBoardedBus2 = false;
+            manInBus = false;
+            manWalkPhase = 0;
+            manWalkX = -17.0f;
+            manWalkZ = -242.0f;
+
+        }
+    }
+
+    if (allBoardedBus1 && bus1DepartPhase == 0) bus1DepartPhase = 1;
+    if (bus1DepartPhase == 1) {
+        bus1PosZ += 0.9f;
+        if (bus1PosZ >= 195.0f) {
+            bus1PosZ = 195.0f;
+            bus1ArcCenterX = bus1PosX + BUS1_TURN_RAD;
+            bus1ArcCenterZ = bus1PosZ;
+            bus1TurnAngle = 0.0f; 
+            bus1DepartPhase = 2;
+        }
+    }
+
+    else if (bus1DepartPhase == 2) {
+
+        bus1TurnAngle += 0.6f;
+        if (bus1TurnAngle > 90.0f) bus1TurnAngle = 90.0f;
+        float rad = bus1TurnAngle * 3.14159f / 180.0f;
+        bus1PosX = bus1ArcCenterX - BUS1_TURN_RAD * cosf(rad);
+        bus1PosZ = bus1ArcCenterZ + BUS1_TURN_RAD * sinf(rad);
+        bus1RotY = bus1TurnAngle;
+        if (bus1TurnAngle >= 90.0f) {
+            bus1RotY = 90.0f;
+            bus1DepartPhase = 3;
+            allBoardedBus1 = false;
+            for (int i = 0; i < MAX_WALKERS; i++) {
+                if (walkers[i].laneX < 0) {
+                    walkers[i].x = walkers[i].laneX; walkers[i].z = walkers[i].startZ;
+                    walkers[i].angle = 0.0f; walkers[i].arrived = false;
+                    walkers[i].boardPhase = 0;
+                    walkers[i].boardTimer = (float)(i % 10) * 25.0f;
+
+                }
+            }
+        }
+    }
+
+    else if (bus1DepartPhase == 3) {
+
+        bus1PosX += 1.0f;
+        if (bus1PosX > 650.0f) {
+            bus1DepartPhase = 0;
+            bus1PosX = -17.0f;
+            bus1PosZ = 90.0f;
+            bus1RotY = 0.0f;
+            bus1TurnAngle = 0.0f;
+            bus1Departed = true;
+
+        }
+    }
+
+    if (gateOpening) {
+        if (gateAngle < 75.0f) gateAngle += 0.8f; 
+    }
+
+    else { 
+        if (gateAngle > 0.0f) gateAngle -= 0.5f; 
+    }
+
+    if (sideGateOpening) {
+        if (sideGateAngle < 80.0f) sideGateAngle += 1.2f; 
+    }
+
+    else { 
+        if (sideGateAngle > 0.0f) sideGateAngle -= 0.8f; 
+    
+    }
+
+    glutPostRedisplay();
+    glutTimerFunc(16, update, 0);
+}
+
+void keyboard(unsigned char key, int x, int y) {
+
+        if (showSplash) {
+
+            if (key == 13) {       
+                showSplash = false;
+                glClearColor(0.45f, 0.75f, 0.98f, 1.0f);
+            }
+            glutPostRedisplay();
+            return;
+        }
+
+    switch (key) {
+    case 'a':case 'A':
+        camAngleY -= 3; 
+        break;
+
+    case 'd': case 'D':
+        camAngleY += 3;
+        break;
+
+    case 'w': case 'W': 
+        camAngleX += 2;
+        if (camAngleX > 85) camAngleX = 85;
+        break;
+
+    case 's': case 'S': 
+        camAngleX -= 2; 
+        if (camAngleX < 5)  camAngleX = 5;  
+        break;
+
+    case '+': case '=':
+        camDist -= 10; 
+        if (camDist < 30) camDist = 30;
+        break;
+    case '-': case '_':
+        camDist += 10; 
+        if (camDist > 600) camDist = 600;
+        break;
+
+    case 'g': case 'G': 
+        gateOpening = !gateOpening;
+        break;
+
+    case 'o': case 'O': 
+        cameraMode = 0; 
+        break;
+
+    case 'f': case 'F':  
+        cameraMode = 1;
+        break;
+    case 'n': case 'N':  
+        followWalkerIdx = (followWalkerIdx + 1) % MAX_WALKERS;
+        cameraMode = 1; 
+        break;
+
+    case '1':             
+        cameraMode = 2; 
+        break;
+
+    case '2':            
+        cameraMode = 3;
+        break;
+
+    case '4':             
+        cameraMode = 4;
+        break;
+    case 'p': case 'P':
+        takeScreenshot();
+        break;
+
+    case 'h': case 'H':
+        showHUD = !showHUD;
+        break;
+
+    case 'l': case 'L':
+        if (bus2ReadyToLeave && bus2DepartPhase == 0) bus2DepartPhase = 1;
+        break;
+
+    case 27: exit(0);
+
+    }
+
+    glutPostRedisplay();
+
+}
+
+void reshape(int w, int h) {
+    if (h == 0) h = 1;
+    glViewport(0, 0, w, h);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluPerspective(45.0, (double)w / h, 1.0, 1500.0);
+    glMatrixMode(GL_MODELVIEW);
+
+}
+
+int main(int argc, char** argv) {
+
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
+    glutInitWindowSize(1024, 640);
+    glutCreateWindow("Wolkite University - WKU Scene");
+
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+    glEnable(GL_LIGHT0);
+    glEnable(GL_COLOR_MATERIAL);
+    glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+    glClearColor(0.45f, 0.75f, 0.98f, 1.0f);
+
+    initWalkers();
+    initBusCrowd();
+    initExitWalkers();
+
+    glutDisplayFunc(display);
+    glutReshapeFunc(reshape);
+    glutKeyboardFunc(keyboard);
+    glutTimerFunc(16, update, 0);
+    glutMainLoop();
+
+    return 0;
+
+
+}
